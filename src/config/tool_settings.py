@@ -6,6 +6,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, HttpUrl, field_validator
 
+from .knowledge_settings import KnowledgeSettings
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -15,6 +17,7 @@ class ToolSettings(BaseModel):
     model_config = ConfigDict(validate_default=True)
 
     danaan_json_schema_url: HttpUrl | None = None
+    knowledge: KnowledgeSettings | None = None
     root_ca_path: Path = Path("build/root.cer")
 
     @field_validator("root_ca_path", mode="after")

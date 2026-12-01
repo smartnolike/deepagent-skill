@@ -21,6 +21,30 @@ YAML 可以引用启动环境变量，例如 `api_auth_token: ${API_AUTH_TOKEN}`
 `src/common/httpx_client.py` 中的 `HttpxClient` 并强制以 `build/root.cer` 校验外部 API TLS 证书。该证书当前必须由部署环境
 提供有效 PEM/CA 内容；空文件或缺失文件会使启用外部 Tool 的应用启动失败。
 
+### Dify 知识库检索
+
+合并下面的配置到运行环境 YAML 的现有 `tools` 段。配置后会启用 `knowledge-search` Skill 和
+`search_knowledge` 工具。Embedding 请求复用 `agent.token_auth` 的 Translator Bearer token
+和现有 HTTP 客户端。
+
+```yaml
+tools:
+  knowledge:
+    database_url: ${DIFY_KNOWLEDGE_DATABASE_URL}
+    dataset_id: ${DIFY_KNOWLEDGE_DATASET_ID}
+    vector_table: ${DIFY_KNOWLEDGE_VECTOR_TABLE}
+    embedding_url: ${DIFY_KNOWLEDGE_EMBEDDING_URL}
+    top_k: 5
+```
+
+`database_url` 使用 `postgresql+asyncpg://` 只读账号连接 Dify database。
+`vector_table` 填 `public` 下确认的物理表名。账号需要读取该表、`public.document_segments`
+和 `public.documents`。填入完整的 HTTPS Embedding URL，包括末尾
+`/v1/UC0009195/azure/text-embedding-3-large/embeddings` 路径。
+如果建库指定了缩减维度，在 `knowledge` 下设置相同的 `embedding_dimensions`。
+此配置为服务内启用固定的共享 dataset，适用于所有该服务用户均有权访问的资料。
+使用 GKE Sandbox 时，runtime 镜像也需要包含新版 `skill-packages/`。
+
 Start PostgreSQL, migrate, and run the API:
 
 ```bash

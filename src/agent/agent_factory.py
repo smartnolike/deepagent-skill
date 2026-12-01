@@ -26,6 +26,7 @@ from core.runtime_secrets import RuntimeSecrets
 from mcp_runtime.mcp_client_manager import McpClientManager
 from mcp_runtime.tool_registry import McpToolRegistry
 from observability.langfuse_observability import LangfuseObservability
+from services.knowledge_service import KnowledgeService
 from services.memory_service import MemoryService
 from sandbox.gke_backend import GkeSandboxBackend
 from sandbox.gke_workspace_service import GkeWorkspaceService
@@ -42,6 +43,7 @@ def create_agent_service(
     checkpointer=None,
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     translator_token_provider: TranslatorTokenProvider | None = None,
+    knowledge_service: KnowledgeService | None = None,
 ) -> DeepAgentHarnessService:
     """创建配置的单根 DeepAgent。"""
     if settings.agent.model is None:
@@ -70,15 +72,18 @@ def create_agent_service(
         skills_path = "/workspace/skill-packages"
         gke_workspace_service = GkeWorkspaceService(settings.sandbox.gke, backend)
     tools = McpToolRegistry(mcp_manager).build() + CustomToolRegistry(
-        settings.tools, httpx_client, session_factory, memory_service, gke_workspace_service
+        settings.tools, httpx_client, session_factory, memory_service, gke_workspace_service, knowledge_service
     ).build()
+    enabled_skills = list(settings.agent.enabled_skills)
+    if knowledge_service is not None and "knowledge-search" not in enabled_skills:
+        enabled_skills.append("knowledge-search")
     graph_kwargs = {
         "tools": tools,
         "system_prompt": (
             f"{settings.agent.system_prompt}\n\n{_response_language_system_prompt()}\n\n"
-            f"{_skill_bound_system_prompt(settings.agent.enabled_skills)}\n\n{_workspace_system_prompt(settings)}"
+            f"{_skill_bound_system_prompt(enabled_skills)}\n\n{_workspace_system_prompt(settings)}"
         ),
-        "skills": [skills_path] if settings.agent.enabled_skills else [],
+        "skills": [skills_path] if enabled_skills else [],
         "permissions": _workspace_permissions(settings),
         "context_schema": AgentContext,
         "interrupt_on": _confirmation_rules(mcp_manager, settings),
@@ -146,7 +151,7 @@ def _harness_profile_key(provider: str, model: str) -> str:
 
 
 def _skill_bound_system_prompt(enabled_skills: list[str]) -> str:
-    """约束根 Agent 只能通过配置的 Skill 处理用户请求。"""
+    """Restrict the root Agent to requests covered by an enabled Skill."""
     return (
         "You are a Skill-bound Agent. Only answer requests that match one of these enabled Skills: "
         f"{', '.join(enabled_skills)}. Before responding to a supported request, read and follow the "

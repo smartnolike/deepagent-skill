@@ -9,8 +9,10 @@ from config.tool_settings import ToolSettings
 from common.httpx_client import HttpxClient
 from tools.danaan_json_schema import get_danaan_json_schema
 from tools.danaan_template import get_danaan_resource_template
+from tools.knowledge import create_search_knowledge_tool
 from tools.skill_memory import create_get_skill_memory_tool
 from tools.user_form import request_user_form
+from services.knowledge_service import KnowledgeService
 from services.memory_service import MemoryService
 from sandbox.gke_workspace_service import GkeWorkspaceService
 from tools.workspace_artifact import create_publish_artifact_tool
@@ -26,19 +28,23 @@ class CustomToolRegistry:
         session_factory: async_sessionmaker[AsyncSession] | None,
         memory_service: MemoryService,
         gke_workspace_service: GkeWorkspaceService | None = None,
+        knowledge_service: KnowledgeService | None = None,
     ) -> None:
         self._settings = settings
         self._client = client
         self._session_factory = session_factory
         self._memory_service = memory_service
         self._gke_workspace_service = gke_workspace_service
+        self._knowledge_service = knowledge_service
 
     def build(self) -> list[StructuredTool]:
-        """Build application Tools, registering the schema reader only when its endpoint is configured."""
+        """Build the application Tools for the configured resources."""
         tools: list[StructuredTool] = [
             request_user_form,
             create_get_skill_memory_tool(self._memory_service),
         ]
+        if self._knowledge_service is not None:
+            tools.append(create_search_knowledge_tool(self._knowledge_service))
         if (
             self._session_factory is not None
             and self._gke_workspace_service is not None

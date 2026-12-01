@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     def validate_database_auth(self) -> "Settings":
         if self.agent_env == "local" and not self.database.password:
             raise ValueError("database.password is required for local")
+        if self.tools.knowledge is not None and self.agent.token_auth is None:
+            raise ValueError("tools.knowledge requires agent.token_auth")
         self.langfuse.validate_sources(self.agent_env)
         return self
 
